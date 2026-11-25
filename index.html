@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Accountability">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14161a">
+<title>Accountability Tracker</title>
+<style>
+  :root {
+    --bg: #14161a; --surface: #1b1e24; --surface-2: #22262e; --line: #2c313b;
+    --ink: #e7e4dc; --ink-dim: #969aa3; --ink-faint: #676b76;
+    --gold: #c9973f; --gold-dim: #8a6b34; --teal: #4c8577; --rust: #a85c48;
+    --mono: 'SF Mono', 'JetBrains Mono', 'Consolas', 'Menlo', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; padding-bottom: 4rem; }
+  button, input, select, textarea { font-family: inherit; }
+  [hidden] { display: none !important; }
+
+  header { padding: calc(1.6rem + env(safe-area-inset-top)) 1.5rem 1.2rem; border-bottom: 1px solid var(--line); position: sticky; top: 0;
+    background: rgba(20,22,26,0.92); backdrop-filter: blur(6px); z-index: 20; }
+  .eyebrow { font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); margin: 0 0 0.35rem; }
+  h1 { margin: 0; font-size: 1.5rem; font-weight: 650; letter-spacing: -0.01em; }
+  .streak-line { margin: 0.6rem 0 0; font-family: var(--mono); font-size: 0.78rem; color: var(--ink-faint); }
+  .streak-line b { color: var(--teal); font-weight: 600; }
+
+  main { max-width: 760px; margin: 0 auto; padding: 1.5rem; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem; }
+  .card h2 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-faint); margin: 0 0 1rem; font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+  .card h2 .sub { font-weight: 400; color: var(--ink-faint); text-transform: none; letter-spacing: 0; font-family: var(--mono); font-size: 0.72rem; }
+  .section-label { font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold);
+    margin: 1.1rem 0 0.5rem; padding-top: 0.9rem; border-top: 1px solid var(--line); }
+
+  .field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.9rem; }
+  .field label { font-size: 0.72rem; color: var(--ink-dim); }
+  input[type="date"], input[type="number"], input[type="text"], input[type="url"], select {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 7px; padding: 0.55rem 0.65rem;
+    color: var(--ink); font-family: var(--mono); font-size: 16px; width: 100%; color-scheme: dark; }
+  input:focus, select:focus { outline: none; border-color: var(--gold-dim); }
+
+  /* yes/no questions */
+  .q-row { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.55rem 0; border-bottom: 1px solid var(--line); }
+  .q-row:last-child { border-bottom: none; }
+  .q-text { font-size: 0.9rem; color: var(--ink); line-height: 1.35; }
+  .q-hint { display: block; font-family: var(--mono); font-size: 0.66rem; color: var(--gold); margin-top: 0.15rem; }
+  .yn { display: flex; gap: 0.35rem; flex-shrink: 0; }
+  .pill { min-width: 3.4rem; padding: 0.5rem 0.6rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2);
+    color: var(--ink-dim); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+  .pill.sel.good { background: var(--teal); border-color: var(--teal); color: #0d1a17; }
+  .pill.sel.bad { background: var(--rust); border-color: var(--rust); color: #1e0f0a; }
+
+  /* days-off stepper */
+  .stepper-row { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding-bottom: 0.7rem; border-bottom: 1px solid var(--line); }
+  .stepper { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+  .stepper button { width: 2.4rem; height: 2.4rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 1.1rem; cursor: pointer; }
+  .stepper input { width: 3.6rem; text-align: center; font-size: 1.1rem; font-weight: 600; padding: 0.45rem 0.2rem; }
+  .stepper input.low { border-color: var(--rust); color: #e0a593; }
+  .carry { font-family: var(--mono); font-size: 0.66rem; color: var(--ink-faint); display: block; margin-top: 0.15rem; }
+  .carry.low { color: #e0a593; }
+
+  .form-actions { margin-top: 1.1rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+  button.primary { background: var(--gold); color: #201a0c; border: none; border-radius: 7px; padding: 0.6rem 1.1rem; font-weight: 650; font-size: 0.85rem; cursor: pointer; }
+  button.primary:disabled { opacity: 0.4; cursor: default; }
+  button.ghost { background: transparent; border: 1px solid var(--line); color: var(--ink-dim); border-radius: 7px; padding: 0.4rem 0.75rem; font-size: 0.75rem; cursor: pointer; }
+  button.ghost:hover { border-color: var(--gold-dim); color: var(--ink); }
+  button.ghost.danger { color: #e0a593; border-color: var(--rust); }
+  .save-hint { font-family: var(--mono); font-size: 0.72rem; color: var(--teal); opacity: 0; transition: opacity 0.2s; }
+  .save-hint.show { opacity: 1; }
+  .note { font-size: 0.78rem; color: var(--ink-faint); line-height: 1.5; }
+  .note.err { color: #e0a593; }
+
+  /* quick add */
+  .add-row { display: grid; grid-template-columns: 1fr auto auto; gap: 0.45rem; }
+  .add-row select { width: auto; }
+  @media (max-width: 480px) { .add-row { grid-template-columns: 1fr auto; } .add-row input { grid-column: 1 / -1; } }
+
+  /* goals */
+  .g-list { margin-bottom: 1.1rem; }
+  .g-head { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--gold); padding-bottom: 0.4rem; border-bottom: 1px solid var(--line); }
+  .g-head .cnt { color: var(--ink-faint); letter-spacing: 0.04em; }
+  .g-head .cnt.full { color: var(--rust); }
+  .g-item { border-bottom: 1px solid var(--line); }
+  .g-main { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; background: none; border: none; color: var(--ink);
+    text-align: left; padding: 0.6rem 0; font-size: 0.9rem; cursor: pointer; line-height: 1.35; }
+  .chip { font-family: var(--mono); font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 0.15rem 0.45rem; border-radius: 999px; flex-shrink: 0; }
+  .chip.scheduled { background: rgba(76,133,119,0.2); color: #8cc3b5; border: 1px solid var(--teal); }
+  .chip.done { background: rgba(201,151,63,0.15); color: #e6c98f; border: 1px solid var(--gold-dim); }
+  .g-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; padding: 0 0 0.7rem; }
+  .g-empty { font-size: 0.8rem; color: var(--ink-faint); padding: 0.6rem 0; }
+  .g-done-toggle { background: none; border: none; color: var(--ink-faint); font-family: var(--mono); font-size: 0.72rem; cursor: pointer; padding: 0.3rem 0; }
+  .g-item.done .g-main span:first-child { color: var(--ink-dim); text-decoration: line-through; text-decoration-color: var(--ink-faint); }
+  .g-meta { font-family: var(--mono); font-size: 0.64rem; color: var(--ink-faint); }
+
+  /* weekly */
+  .wk-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; font-size: 0.88rem; color: var(--ink-dim); }
+  .wk-summary b { color: var(--teal); }
+  .due-banner { background: rgba(201,151,63,0.12); border: 1px solid var(--gold-dim); color: #e6c98f; border-radius: 7px; padding: 0.5rem 0.7rem; font-size: 0.82rem; margin-bottom: 0.6rem; }
+
+  /* trends */
+  .tile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
+  .tile { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 0.85rem 0.9rem 0.7rem; }
+  .tile.wide { grid-column: 1 / -1; }
+  .t-label { font-size: 0.68rem; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.08em; line-height: 1.35; }
+  .t-value { font-family: var(--mono); font-size: 1.35rem; font-weight: 600; margin: 0.2rem 0 0.1rem; }
+  .t-value small { font-size: 0.78rem; color: var(--ink-faint); font-weight: 400; }
+  .t-sub { font-family: var(--mono); font-size: 0.68rem; color: var(--ink-faint); }
+  .tile.ok .t-value { color: var(--teal); } .tile.warn .t-value { color: var(--gold); } .tile.over .t-value { color: var(--rust); }
+  .tile.none .t-value { color: var(--ink-faint); }
+  .bar { height: 5px; background: var(--line); border-radius: 3px; margin-top: 0.5rem; overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 3px; background: var(--teal); }
+  .tile.warn .bar > span { background: var(--gold); } .tile.over .bar > span { background: var(--rust); }
+  .tile canvas { display: block; width: 100%; height: 40px; margin-top: 0.4rem; }
+  .wk-grid { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 0.74rem; margin-top: 0.4rem; }
+  .wk-grid th, .wk-grid td { padding: 0.35rem 0.2rem; text-align: center; border-bottom: 1px solid var(--line); }
+  .wk-grid th { color: var(--ink-faint); font-weight: 600; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  .wk-grid td:first-child, .wk-grid th:first-child { text-align: left; color: var(--gold); white-space: nowrap; }
+  .wk-grid .y { color: var(--teal); font-weight: 700; } .wk-grid .n { color: var(--rust); font-weight: 700; } .wk-grid .u { color: var(--ink-faint); }
+  .legend { font-size: 0.72rem; color: var(--ink-faint); margin-top: 0.4rem; line-height: 1.5; }
+
+  /* data */
+  .sync-status { font-family: var(--mono); font-size: 0.72rem; color: var(--ink-faint); margin-bottom: 0.5rem; }
+  .sync-status.ok { color: var(--teal); } .sync-status.err { color: var(--rust); }
+  .sync-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .sync-row input { flex: 1; min-width: 0; }
+  input[type="file"] { display: none; }
+
+  .modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,0.65); overflow-y: auto; padding: 1rem; }
+  .modal-card { max-width: 520px; margin: 2rem auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; }
+  .modal-card h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+  .cap-item { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.55rem 0; border-bottom: 1px solid var(--line); font-size: 0.88rem; }
+
+  footer { max-width: 760px; margin: 0 auto; padding: 0 1.5rem; color: var(--ink-faint); font-size: 0.72rem; font-family: var(--mono); line-height: 1.6; }
+</style>
+</head>
+<body>
+
+<header>
+  <p class="eyebrow">Mutual accountability</p>
+  <h1>Accountability Tracker</h1>
+  <p class="streak-line" id="streakLine">—</p>
+</header>
+
+<main>
+
+  <section class="card" id="dailyCard">
+    <h2>Daily check-in <span class="sub" id="dailyStatus"></span></h2>
+    <div class="field"><label for="d-date">Date</label><input type="date" id="d-date"></div>
+    <div class="stepper-row">
+      <div class="q-text">Intentional days off scheduled in the next 3 weeks
+        <span class="carry" id="carryNote"></span></div>
+      <div class="stepper">
+        <button type="button" id="offMinus" aria-label="One fewer">−</button>
+        <input type="number" inputmode="numeric" min="0" max="21" step="1" id="d-daysOff" aria-label="Days off scheduled">
+        <button type="button" id="offPlus" aria-label="One more">+</button>
+      </div>
+    </div>
+    <div id="dailyQs"></div>
+    <div class="form-actions">
+      <button class="primary" id="dailySave">Save check-in</button>
+      <span class="save-hint" id="dailyHint">saved ✓</span>
+    </div>
+
+    <div class="section-label">Add to a goal list</div>
+    <div class="add-row">
+      <input type="text" id="addText" placeholder="New goal…" autocomplete="off" maxlength="200">
+      <select id="addList" aria-label="Which list">
+        <option value="elective">Elective</option>
+        <option value="mandated">Mandated</option>
+        <option value="future">Future</option>
+      </select>
+      <button class="ghost" id="addBtn">Add</button>
+    </div>
+    <div class="note" id="addNote" style="margin-top:0.4rem;"></div>
+  </section>
+
+  <section class="card" id="weeklyCard">
+    <h2>Weekly check-in <span class="sub" id="weekLabel"></span></h2>
+    <div id="weeklySummary"></div>
+    <div id="weeklyForm" hidden>
+      <div class="due-banner" id="dueBanner" hidden></div>
+      <div id="weeklyQs"></div>
+      <div class="form-actions">
+        <button class="primary" id="weeklySave" disabled>Save weekly check-in</button>
+        <button class="ghost" id="weeklyCancel">Close</button>
+        <span class="save-hint" id="weeklyHint">saved ✓</span>
+      </div>
+      <div class="note" id="weeklyNote" style="margin-top:0.5rem;">Answer all six to save.</div>
+    </div>
+  </section>
+
+  <section class="card" id="goalsCard">
+    <h2>Goal lists <span class="sub">tap a goal for options</span></h2>
+    <div id="goalLists"></div>
+  </section>
+
+  <section class="card">
+    <h2>Trends
+      <select id="range" aria-label="Range" style="width:auto;font-size:0.8rem;padding:0.3rem 0.5rem;">
+        <option value="7">Last 7 days</option>
+        <option value="14">Last 14 days</option>
+        <option value="30">Last 30 days</option>
+      </select>
+    </h2>
+    <div class="tile-grid" id="tiles"></div>
+    <div class="section-label">Weekly check-ins · last 8 weeks</div>
+    <div style="overflow-x:auto;"><table class="wk-grid" id="wkGrid"></table></div>
+    <div class="legend" id="wkLegend"></div>
+  </section>
+
+  <section class="card">
+    <h2>Data
+      <span class="sync-row">
+        <button class="ghost" id="exportBtn">Export JSON</button>
+        <button class="ghost" id="importBtn">Import JSON</button>
+        <input type="file" id="importFile" accept="application/json">
+      </span>
+    </h2>
+    <div class="sync-status" id="syncStatus">Google Sheet sync: not connected</div>
+    <div class="sync-row" id="syncSetup">
+      <input type="url" id="syncUrl" placeholder="Paste sync link from Apps Script" autocomplete="off" spellcheck="false">
+      <button class="ghost" id="syncConnectBtn">Connect</button>
+    </div>
+    <div class="sync-row" id="syncActions" hidden>
+      <button class="ghost" id="syncNowBtn">Sync now</button>
+      <button class="ghost" id="syncDisconnectBtn">Disconnect</button>
+    </div>
+  </section>
+
+</main>
+
+<div id="capModal" class="modal" hidden>
+  <div class="modal-card">
+    <h3>Elective list is full (5)</h3>
+    <div class="note" id="capWhat"></div>
+    <div class="note" style="margin:0.3rem 0 0.6rem;">Move one elective goal to Future first.</div>
+    <div id="capList"></div>
+    <div class="form-actions"><button class="ghost" id="capCancel">Cancel</button></div>
+  </div>
+</div>
+
+<footer>
+  Check-ins save in this browser first, then sync to the Google Sheet when connected.
+  Weeks run Monday to Sunday; the weekly check-in opens on Sunday.
+</footer>
+
+<script>
+(function () {
+  // Storage keys are prefixed "at_" so they never collide with other apps on csnyder5606.github.io
+  const K = { daily: 'at_daily', weekly: 'at_weekly', goals: 'at_goals', pending: 'at_pending', url: 'at_sync_url', range: 'at_range' };
+  const TABLES = ['daily', 'weekly', 'goals'];
+
+  const DAYS_OFF_MIN = 3;      // flag below this
+  const ELECTIVE_CAP = 5;      // open elective goals allowed
+  const WEEKLY_DAY = 0;        // Sunday: weekly check-in opens
+
+  // good: the answer that counts as on track (1 = yes, 0 = no)
+  const DAILY = [
+    { key: 'lostSleepGames', label: 'Lose sleep because of games last night?', short: 'No lost sleep to games', good: 0 },
+    { key: 'fastFood',       label: 'Eat a meal from a gas station or fast food place?', short: 'No gas station / fast food', good: 0 },
+    { key: 'pressureHouse',  label: 'Feel pressure over the state of the house?', short: 'No house pressure', good: 0 },
+    { key: 'pressureHostel', label: 'Feel pressure over the state of the hostel?', short: 'No hostel pressure', good: 0 },
+    { key: 'batchReplied',   label: 'Batch reply non-emergent messages?', short: 'Batched replies', good: 1 },
+    { key: 'wokeToAlarm',    label: 'Wake up to an alarm?', short: 'Woke without alarm', good: 0 },
+  ];
+  const WEEKLY = [
+    { key: 'sabbatical',        label: 'Next sabbatical on the calendar?', col: 'Sabb' },
+    { key: 'creativeGoal',      label: 'Next creative goal on the calendar?', col: 'Creat' },
+    { key: 'socialEvent',       label: 'Next hosted social event on the calendar?', col: 'Social' },
+    { key: 'musicSorted',       label: 'On schedule sorting your weekly music?', col: 'Music' },
+    { key: 'scheduledFromList', label: 'Scheduled something this week from your goal list?', col: 'Sched' },
+    { key: 'completedFromList', label: 'Completed something this week from your goal list?', col: 'Done' },
+  ];
+  const LISTS = [
+    { id: 'elective', label: 'Elective' },
+    { id: 'mandated', label: 'Mandated' },
+    { id: 'future',   label: 'Future' },
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const isNum = (v) => v !== undefined && v !== null && v !== '' && !isNaN(v);
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsJson = (k, def) => { try { const v = JSON.parse(lsGet(k)); return v === null || typeof v !== 'object' ? def : v; } catch (e) { return def; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); } catch (e) { console.error('Storage write failed', e); } };
+
+  // ---------- dates ----------
+  function isoOf(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function parseIso(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); }
+  function addDays(iso, n) { const d = parseIso(iso); d.setDate(d.getDate() + n); return isoOf(d); }
+  const todayStr = () => isoOf(new Date());
+  function weekStart(iso) { const d = parseIso(iso); const off = (d.getDay() + 6) % 7; d.setDate(d.getDate() - off); return isoOf(d); }
+  function fmt(iso) { return parseIso(iso).toLocaleDateString([], { month: 'short', day: 'numeric' }); }
+  function weekLabel(ws) { return `${fmt(ws)} – ${fmt(addDays(ws, 6))}`; }
+
+  // ---------- state ----------
+  const data = { daily: lsJson(K.daily, {}), weekly: lsJson(K.weekly, {}), goals: lsJson(K.goals, {}) };
+  function save(table) { lsSet(K[table], data[table]); }
+  function getPending() { const p = lsJson(K.pending, {}); TABLES.forEach(t => { if (!p[t] || typeof p[t] !== 'object') p[t] = {}; }); return p; }
+  function markPending(table, keys) {
+    if (!syncUrl()) return;
+    const p = getPending(), now = Date.now();
+    keys.forEach(k => { p[table][k] = now; });
+    lsSet(K.pending, p);
+  }
+  const pendingCount = () => { const p = getPending(); return TABLES.reduce((n, t) => n + Object.keys(p[t]).length, 0); };
+  const syncUrl = () => lsGet(K.url) || '';
+
+  // ---------- daily check-in ----------
+  const dailyAns = {};       // key -> 0/1 for the form being edited
+  let dailyDirty = false;
+
+  function pillsHtml(prefix, key, good) {
+    return `<div class="yn" data-prefix="${prefix}" data-key="${key}" data-good="${good}">
+      <button type="button" class="pill" data-v="1">Yes</button><button type="button" class="pill" data-v="0">No</button></div>`;
+  }
+  function paintPills(container, answers) {
+    container.querySelectorAll('.yn').forEach(g => {
+      const v = answers[g.dataset.key], good = Number(g.dataset.good);
+      g.querySelectorAll('.pill').forEach(b => {
+        const bv = Number(b.dataset.v), on = v === bv;
+        b.className = 'pill' + (on ? ' sel ' + (bv === good ? 'good' : 'bad') : '');
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    });
+  }
+  function wirePills(container, answers, onChange) {
+    container.addEventListener('click', (ev) => {
+      const b = ev.target.closest('.pill'); if (!b) return;
+      const key = b.parentElement.dataset.key, v = Number(b.dataset.v);
+      if (answers[key] === v) delete answers[key]; else answers[key] = v;   // tap again to clear
+      paintPills(container, answers);
+      onChange(key);
+    });
+  }
+
+  function buildDaily() {
+    $('dailyQs').innerHTML = DAILY.map(q => `<div class="q-row"><div class="q-text">${esc(q.label)}</div>${pillsHtml('d', q.key, q.good)}</div>`).join('');
+    wirePills($('dailyQs'), dailyAns, () => { dailyDirty = true; });
+  }
+
+  // most recent days-off value logged before this date
+  function carriedDaysOff(date) {
+    const prior = Object.keys(data.daily).filter(d => d < date && isNum(data.daily[d].daysOff)).sort();
+    return prior.length ? { value: Number(data.daily[prior[prior.length - 1]].daysOff), from: prior[prior.length - 1] } : null;
+  }
+
+  function loadDaily(date) {
+    dailyDirty = false;
+    const rec = data.daily[date] || {};
+    Object.keys(dailyAns).forEach(k => delete dailyAns[k]);
+    DAILY.forEach(q => { if (isNum(rec[q.key])) dailyAns[q.key] = Number(rec[q.key]); });
+    paintPills($('dailyQs'), dailyAns);
+    const inp = $('d-daysOff');
+    if (isNum(rec.daysOff)) { inp.value = rec.daysOff; $('carryNote').textContent = ''; }
+    else {
+      const c = carriedDaysOff(date);
+      inp.value = c ? c.value : '';
+      $('carryNote').textContent = c ? `carried from ${fmt(c.from)} · adjust if it changed` : 'set a number to start';
+    }
+    paintDaysOff();
+    $('dailyStatus').textContent = data.daily[date] ? 'logged ✓' : (date === todayStr() ? 'not logged yet' : 'no check-in this day');
+  }
+  function paintDaysOff() {
+    const v = $('d-daysOff').value, low = v !== '' && Number(v) < DAYS_OFF_MIN;
+    $('d-daysOff').classList.toggle('low', low);
+    const n = $('carryNote');
+    if (low) { n.textContent = `Below ${DAYS_OFF_MIN} — get more days off on the calendar`; n.classList.add('low'); }
+    else n.classList.remove('low');
+  }
+  function stepDaysOff(delta) {
+    const inp = $('d-daysOff');
+    const cur = inp.value === '' ? (delta > 0 ? 0 : 1) : Number(inp.value);
+    inp.value = Math.max(0, Math.min(21, cur + delta));
+    dailyDirty = true;
+    if (!inp.classList.contains('low')) $('carryNote').textContent = '';
+    paintDaysOff();
+  }
+
+  function saveDaily() {
+    const date = $('d-date').value || todayStr();
+    const rec = Object.assign({}, data.daily[date] || {});   // keeps any retired fields
+    DAILY.forEach(q => { if (dailyAns[q.key] === 0 || dailyAns[q.key] === 1) rec[q.key] = dailyAns[q.key]; else delete rec[q.key]; });
+    const raw = $('d-daysOff').value;
+    if (raw !== '' && !isNaN(raw)) rec.daysOff = Math.max(0, Math.min(21, Math.round(Number(raw)))); else delete rec.daysOff;
+    if (Object.keys(rec).length === 0) delete data.daily[date]; else data.daily[date] = rec;
+    save('daily');
+    markPending('daily', [date]);
+    loadDaily(date);
+    renderAll();
+    flash('dailyHint');
+    syncNow();
+  }
+
+  function flash(id) { const h = $(id); h.classList.add('show'); setTimeout(() => h.classList.remove('show'), 1400); }
+
+  // ---------- goals ----------
+  let openGoal = null;            // id of goal showing actions
+  let showDone = false;
+  let pendingCap = null;          // action waiting on room in Elective
+  const newId = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const nowIso = () => new Date().toISOString();
+  const activeIn = (list) => Object.entries(data.goals).filter(([, g]) => g.list === list && g.status !== 'done');
+  const byCreated = (a, b) => String(a[1].created).localeCompare(String(b[1].created));
+
+  function putGoal(id, g) { g.updated = nowIso(); data.goals[id] = g; save('goals'); markPending('goals', [id]); }
+
+  // run fn now, or after the person makes room in Elective
+  function needsElectiveRoom(intoList, excludeId, label, fn) {
+    if (intoList !== 'elective') return fn();
+    const n = activeIn('elective').filter(([id]) => id !== excludeId).length;
+    if (n < ELECTIVE_CAP) return fn();
+    pendingCap = { fn, excludeId };
+    $('capWhat').textContent = label;
+    renderCap();
+    $('capModal').hidden = false;
+  }
+  function renderCap() {
+    const items = activeIn('elective').filter(([id]) => !pendingCap || id !== pendingCap.excludeId).sort(byCreated);
+    $('capList').innerHTML = items.map(([id, g]) => `<div class="cap-item"><span>${esc(g.text)}</span>
+      <button class="ghost" data-move="${id}">Move to Future</button></div>`).join('');
+  }
+  function closeCap() { $('capModal').hidden = true; pendingCap = null; }
+
+  function addGoal() {
+    const text = $('addText').value.trim().replace(/\s+/g, ' ');
+    const list = $('addList').value;
+    if (!text) { $('addNote').textContent = 'Type a goal first.'; $('addNote').className = 'note err'; return; }
+    needsElectiveRoom(list, null, `Adding: “${text}”`, () => {
+      const t = nowIso();
+      putGoal(newId(), { text, list, status: 'open', created: t });
+      $('addText').value = '';
+      $('addNote').textContent = `Added to ${LISTS.find(l => l.id === list).label}.`;
+      $('addNote').className = 'note';
+      renderAll();
+      syncNow();
+    });
+  }
+
+  function goalAction(id, act, arg) {
+    const g = data.goals[id]; if (!g) return;
+    const t = nowIso();
+    if (act === 'sched') {
+      if (g.status === 'scheduled') { g.status = 'open'; delete g.scheduledAt; } else { g.status = 'scheduled'; g.scheduledAt = t; }
+      putGoal(id, g);
+    } else if (act === 'done') {
+      g.status = 'done'; g.completedAt = t; putGoal(id, g); openGoal = null;
+    } else if (act === 'reopen') {
+      return needsElectiveRoom(g.list, id, `Reopening: “${g.text}”`, () => {
+        g.status = 'open'; delete g.completedAt; putGoal(id, g); renderAll(); syncNow();
+      });
+    } else if (act === 'move') {
+      return needsElectiveRoom(arg, id, `Moving to Elective: “${g.text}”`, () => {
+        g.list = arg; putGoal(id, g); renderAll(); syncNow();
+      });
+    } else if (act === 'del') {
+      if (openGoal !== id + ':confirm') { openGoal = id + ':confirm'; return renderGoals(); }
+      delete data.goals[id]; save('goals'); markPending('goals', [id]); openGoal = null;
+    }
+    renderAll();
+    syncNow();
+  }
+
+  function goalRow(id, g) {
+    const isOpen = openGoal === id || openGoal === id + ':confirm';
+    const confirm = openGoal === id + ':confirm';
+    const chip = g.status === 'scheduled' ? '<span class="chip scheduled">scheduled</span>' : g.status === 'done' ? '<span class="chip done">done</span>' : '';
+    let actions = '';
+    if (isOpen) {
+      const moves = LISTS.filter(l => l.id !== g.list).map(l => `<button class="ghost" data-act="move" data-arg="${l.id}" data-id="${id}">Move to ${l.label}</button>`).join('');
+      const del = `<button class="ghost danger" data-act="del" data-id="${id}">${confirm ? 'Tap again to delete' : 'Delete'}</button>`;
+      actions = g.status === 'done'
+        ? `<div class="g-actions"><button class="ghost" data-act="reopen" data-id="${id}">Reopen</button>${del}</div>`
+        : `<div class="g-actions">
+            <button class="ghost" data-act="sched" data-id="${id}">${g.status === 'scheduled' ? 'Unschedule' : 'Scheduled'}</button>
+            <button class="ghost" data-act="done" data-id="${id}">Done</button>${moves}${del}</div>`;
+    }
+    const meta = g.status === 'done' && g.completedAt ? `<span class="g-meta">${fmt(isoOf(new Date(g.completedAt)))} · ${LISTS.find(l => l.id === g.list)?.label || ''}</span>` : chip;
+    return `<div class="g-item${g.status === 'done' ? ' done' : ''}">
+      <button class="g-main" data-toggle="${id}" aria-expanded="${isOpen}"><span>${esc(g.text)}</span>${meta}</button>${actions}</div>`;
+  }
+
+  function renderGoals() {
+    let html = LISTS.map(l => {
+      const items = activeIn(l.id).sort(byCreated);
+      const cnt = l.id === 'elective' ? `<span class="cnt${items.length >= ELECTIVE_CAP ? ' full' : ''}">${items.length}/${ELECTIVE_CAP}</span>` : `<span class="cnt">${items.length}</span>`;
+      return `<div class="g-list"><div class="g-head"><span>${l.label}</span>${cnt}</div>
+        ${items.length ? items.map(([id, g]) => goalRow(id, g)).join('') : '<div class="g-empty">Nothing here yet.</div>'}</div>`;
+    }).join('');
+    const done = Object.entries(data.goals).filter(([, g]) => g.status === 'done')
+      .sort((a, b) => String(b[1].completedAt).localeCompare(String(a[1].completedAt)));
+    if (done.length) {
+      html += `<button class="g-done-toggle" id="doneToggle">${showDone ? '▲' : '▼'} Completed (${done.length})</button>`;
+      if (showDone) html += `<div class="g-list">${done.map(([id, g]) => goalRow(id, g)).join('')}</div>`;
+    }
+    $('goalLists').innerHTML = html;
+  }
+
+  // ---------- weekly check-in ----------
+  const weeklyAns = {};
+  let weeklyWeek = null;     // Monday of the week the form is editing, or null when closed
+  let weeklyDirty = false;
+  let weeklyPrefilled = {};
+
+  function weeklyDue() {
+    const thisWk = weekStart(todayStr()), lastWk = addDays(thisWk, -7);
+    // last week is owed only if the app was in use that week
+    const usedLastWeek = Object.keys(data.daily).some(d => d >= lastWk && d < thisWk);
+    if (!data.weekly[lastWk] && usedLastWeek) return lastWk;
+    if (new Date().getDay() === WEEKLY_DAY && !data.weekly[thisWk]) return thisWk;
+    return null;
+  }
+
+  // goal-list activity inside a week, for pre-filling the last two questions
+  function goalActivity(ws) {
+    const end = addDays(ws, 7);
+    const inWeek = (ts) => ts && isoOf(new Date(ts)) >= ws && isoOf(new Date(ts)) < end;
+    const gs = Object.values(data.goals);
+    return { scheduledFromList: gs.some(g => inWeek(g.scheduledAt)), completedFromList: gs.some(g => inWeek(g.completedAt)) };
+  }
+
+  function openWeekly(ws) {
+    weeklyWeek = ws; weeklyDirty = false; weeklyPrefilled = {};
+    Object.keys(weeklyAns).forEach(k => delete weeklyAns[k]);
+    const rec = data.weekly[ws];
+    if (rec) WEEKLY.forEach(q => { if (isNum(rec[q.key])) weeklyAns[q.key] = Number(rec[q.key]); });
+    else {
+      const act = goalActivity(ws);
+      ['scheduledFromList', 'completedFromList'].forEach(k => { if (act[k]) { weeklyAns[k] = 1; weeklyPrefilled[k] = true; } });
+    }
+    renderWeekly();
+  }
+
+  function renderWeekly() {
+    const thisWk = weekStart(todayStr());
+    const due = weeklyDue();
+    if (!weeklyWeek && due) { openWeekly(due); return; }
+    const form = $('weeklyForm'), sum = $('weeklySummary');
+    if (weeklyWeek) {
+      $('weekLabel').textContent = 'week of ' + weekLabel(weeklyWeek);
+      form.hidden = false; sum.hidden = true;
+      const banner = $('dueBanner');
+      if (weeklyWeek < thisWk && !data.weekly[weeklyWeek]) { banner.hidden = false; banner.textContent = `Last week's check-in (${weekLabel(weeklyWeek)}) is still open.`; }
+      else if (!data.weekly[weeklyWeek] && due === weeklyWeek) { banner.hidden = false; banner.textContent = "It's Sunday — time for this week's check-in."; }
+      else banner.hidden = true;
+      $('weeklyQs').innerHTML = WEEKLY.map(q => `<div class="q-row"><div class="q-text">${esc(q.label)}${weeklyPrefilled[q.key] ? '<span class="q-hint">pre-filled from your goal list</span>' : ''}</div>${pillsHtml('w', q.key, 1)}</div>`).join('');
+      paintPills($('weeklyQs'), weeklyAns);
+      const all = WEEKLY.every(q => weeklyAns[q.key] === 0 || weeklyAns[q.key] === 1);
+      $('weeklySave').disabled = !all;
+      $('weeklyNote').hidden = all;
+      $('weeklyCancel').hidden = !!(due && due === weeklyWeek && !data.weekly[weeklyWeek]);
+      return;
+    }
+    form.hidden = true; sum.hidden = false;
+    $('weekLabel').textContent = 'week of ' + weekLabel(thisWk);
+    const rec = data.weekly[thisWk];
+    let next = parseIso(todayStr()); while (next.getDay() !== WEEKLY_DAY) next.setDate(next.getDate() + 1);
+    if (rec) {
+      const yes = WEEKLY.filter(q => Number(rec[q.key]) === 1).length;
+      sum.innerHTML = `<div class="wk-summary"><span>This week: <b>${yes}/${WEEKLY.length}</b> yes</span><button class="ghost" id="wkEdit">Edit</button></div>`;
+    } else {
+      sum.innerHTML = `<div class="wk-summary"><span>Opens Sunday, ${fmt(isoOf(next))}.</span><button class="ghost" id="wkEdit">Answer now</button></div>`;
+    }
+    $('wkEdit').onclick = () => openWeekly(thisWk);
+  }
+
+  function saveWeekly() {
+    if (!weeklyWeek) return;
+    const rec = Object.assign({}, data.weekly[weeklyWeek] || {});
+    WEEKLY.forEach(q => { rec[q.key] = weeklyAns[q.key]; });
+    data.weekly[weeklyWeek] = rec;
+    save('weekly');
+    markPending('weekly', [weeklyWeek]);
+    weeklyWeek = null; weeklyDirty = false;
+    renderAll();
+    flash('weeklyHint');
+    syncNow();
+  }
+
+  // ---------- trends ----------
+  function rangeDates(n) { const t = todayStr(); return Array.from({ length: n }, (_, i) => addDays(t, i - n + 1)); }
+
+  function drawSpark(canvas, vals) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth || 300, h = canvas.clientHeight || 40;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    const c = canvas.getContext('2d'); c.scale(dpr, dpr); c.clearRect(0, 0, w, h);
+    const nums = vals.filter(isNum).map(Number);
+    if (!nums.length) return;
+    const max = Math.max(DAYS_OFF_MIN + 2, ...nums), pad = 4;
+    const x = (i) => vals.length === 1 ? w / 2 : pad + i * (w - 2 * pad) / (vals.length - 1);
+    const y = (v) => h - pad - (v / max) * (h - 2 * pad);
+    c.strokeStyle = '#a85c48'; c.setLineDash([3, 3]); c.lineWidth = 1;
+    c.beginPath(); c.moveTo(0, y(DAYS_OFF_MIN)); c.lineTo(w, y(DAYS_OFF_MIN)); c.stroke(); c.setLineDash([]);
+    c.strokeStyle = '#c9973f'; c.lineWidth = 1.8; c.beginPath();
+    let started = false;
+    vals.forEach((v, i) => { if (!isNum(v)) { started = false; return; } if (!started) { c.moveTo(x(i), y(v)); started = true; } else c.lineTo(x(i), y(v)); });
+    c.stroke();
+    vals.forEach((v, i) => { if (!isNum(v)) return; c.fillStyle = Number(v) < DAYS_OFF_MIN ? '#a85c48' : '#c9973f'; c.beginPath(); c.arc(x(i), y(v), 2.2, 0, 7); c.fill(); });
+  }
+
+  function renderTrends() {
+    const n = Number($('range').value) || 7;
+    const dates = rangeDates(n);
+    const logged = dates.filter(d => data.daily[d]);
+    const offVals = dates.map(d => data.daily[d] ? data.daily[d].daysOff : null);
+    const offNums = offVals.filter(isNum).map(Number);
+    const latest = offNums.length ? offNums[offNums.length - 1] : null;
+    const okDays = offNums.filter(v => v >= DAYS_OFF_MIN).length;
+    const offCls = latest === null ? 'none' : latest >= DAYS_OFF_MIN ? 'ok' : 'over';
+    let html = `<div class="tile wide ${offCls}"><div class="t-label">Days off scheduled (next 3 weeks) · target ${DAYS_OFF_MIN}+</div>
+      <div class="t-value">${latest === null ? '—' : latest} <small>latest</small></div>
+      <div class="t-sub">${offNums.length ? `${okDays}/${offNums.length} logged days at ${DAYS_OFF_MIN}+` : 'no data in range'}</div><canvas id="offSpark"></canvas></div>`;
+    html += DAILY.map(q => {
+      const ans = logged.map(d => data.daily[d][q.key]).filter(isNum).map(Number);
+      const good = ans.filter(v => v === q.good).length;
+      const pct = ans.length ? Math.round(100 * good / ans.length) : null;
+      const cls = pct === null ? 'none' : pct >= 70 ? 'ok' : pct >= 40 ? 'warn' : 'over';
+      return `<div class="tile ${cls}"><div class="t-label">${esc(q.short)}</div>
+        <div class="t-value">${pct === null ? '—' : pct + '%'}</div>
+        <div class="t-sub">${ans.length ? `${good}/${ans.length} days on track` : 'no answers yet'}</div>
+        <div class="bar"><span style="width:${pct || 0}%"></span></div></div>`;
+    }).join('');
+    $('tiles').innerHTML = html;
+    drawSpark($('offSpark'), offVals);
+
+    const thisWk = weekStart(todayStr());
+    const weeks = Array.from({ length: 8 }, (_, i) => addDays(thisWk, -7 * i));
+    let t = `<tr><th>Week</th>${WEEKLY.map(q => `<th>${q.col}</th>`).join('')}</tr>`;
+    t += weeks.map(ws => {
+      const r = data.weekly[ws];
+      return `<tr><td>${fmt(ws)}</td>${WEEKLY.map(q => {
+        const v = r ? r[q.key] : undefined;
+        return Number(v) === 1 && isNum(v) ? '<td class="y">✓</td>' : isNum(v) ? '<td class="n">✗</td>' : '<td class="u">·</td>';
+      }).join('')}</tr>`;
+    }).join('');
+    $('wkGrid').innerHTML = t;
+    $('wkLegend').textContent = WEEKLY.map(q => `${q.col}: ${q.label.replace(/\?$/, '')}`).join(' · ');
+  }
+
+  function renderStreak() {
+    const days = new Set(Object.keys(data.daily));
+    let streak = 0;
+    let cur = todayStr();
+    if (!days.has(cur)) cur = addDays(cur, -1);
+    while (days.has(cur)) { streak++; cur = addDays(cur, -1); }
+    const wk = Object.keys(data.weekly).length;
+    $('streakLine').innerHTML = days.size === 0 ? 'No check-ins logged yet.'
+      : `<b>${streak}</b> day streak · <b>${days.size}</b> daily · <b>${wk}</b> weekly check-ins`;
+  }
+
+  function renderAll() {
+    renderStreak();
+    renderWeekly();
+    renderGoals();
+    renderTrends();
+    if (!dailyDirty) loadDaily($('d-date').value || todayStr());
+  }
+
+  // ---------- sync ----------
+  let syncInFlight = null, syncAgain = false;
+  function setSyncStatus(text, cls) { const el = $('syncStatus'); el.textContent = text; el.className = 'sync-status' + (cls ? ' ' + cls : ''); }
+  function renderSyncUi(msg, cls) {
+    const on = !!syncUrl();
+    $('syncSetup').hidden = on; $('syncActions').hidden = !on;
+    if (msg) setSyncStatus(msg, cls); else if (!on) setSyncStatus('Google Sheet sync: not connected');
+  }
+
+  async function syncNow() {
+    if (!syncUrl()) return;
+    if (syncInFlight) { syncAgain = true; return syncInFlight; }
+    syncInFlight = (async () => {
+      renderSyncUi('Syncing…');
+      try {
+        const sent = getPending();
+        const tables = {};
+        TABLES.forEach(t => { tables[t] = {}; Object.keys(sent[t]).forEach(k => { tables[t][k] = data[t][k] || null; }); }); // null = deleted
+        // text/plain body keeps this a "simple" request (no CORS preflight, which Apps Script can't answer)
+        const res = await fetch(syncUrl(), { method: 'POST', body: JSON.stringify({ tables }) });
+        const reply = await res.json();
+        if (!reply || reply.ok !== true || TABLES.some(t => typeof reply[t] !== 'object' || reply[t] === null)) throw new Error((reply && reply.error) || 'Unexpected reply');
+
+        const now = getPending();
+        TABLES.forEach(t => Object.keys(sent[t]).forEach(k => { if (now[t][k] === sent[t][k]) delete now[t][k]; }));
+        lsSet(K.pending, now);
+
+        TABLES.forEach(t => {
+          const remote = reply[t];
+          if (Object.keys(remote).length === 0 && Object.keys(data[t]).length > 0) {
+            markPending(t, Object.keys(data[t]));   // empty tab but local data: never wipe — push it all
+            syncAgain = true;
+            return;
+          }
+          const merged = Object.assign({}, remote);
+          Object.keys(now[t]).forEach(k => { if (data[t][k]) merged[k] = data[t][k]; else delete merged[k]; });
+          data[t] = merged;
+          save(t);
+        });
+        renderAll();
+        const left = pendingCount();
+        const tm = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        renderSyncUi(left ? `Synced ${tm} · ${left} change(s) still queued` : `Synced to Google Sheet at ${tm}`, 'ok');
+      } catch (e) {
+        console.error('Sync failed', e);
+        renderSyncUi(`Sync failed — ${pendingCount()} change(s) saved here, will retry`, 'err');
+      } finally {
+        syncInFlight = null;
+        if (syncAgain) { syncAgain = false; syncNow(); }
+      }
+    })();
+    return syncInFlight;
+  }
+
+  // ---------- export / import ----------
+  function exportJson() {
+    const blob = new Blob([JSON.stringify({ app: 'accountability-tracker', version: 1, daily: data.daily, weekly: data.weekly, goals: data.goals }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `accountability-${todayStr()}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function importJson(file) {
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const obj = JSON.parse(r.result);
+        let n = 0;
+        TABLES.forEach(t => {
+          if (!obj[t] || typeof obj[t] !== 'object') return;
+          Object.keys(obj[t]).forEach(k => { if (obj[t][k] && typeof obj[t][k] === 'object') { data[t][k] = obj[t][k]; n++; } });
+          save(t); markPending(t, Object.keys(obj[t]));
+        });
+        setSyncStatus(`Imported ${n} record(s).`, 'ok');
+        renderAll(); syncNow();
+      } catch (e) { setSyncStatus('Import failed: not a valid export file.', 'err'); }
+    };
+    r.readAsText(file);
+  }
+
+  // ---------- wire up ----------
+  buildDaily();
+  $('d-date').value = todayStr();
+  $('d-date').addEventListener('change', () => loadDaily($('d-date').value || todayStr()));
+  $('offMinus').onclick = () => stepDaysOff(-1);
+  $('offPlus').onclick = () => stepDaysOff(1);
+  $('d-daysOff').addEventListener('input', () => { dailyDirty = true; paintDaysOff(); });
+  $('dailySave').onclick = saveDaily;
+
+  $('addBtn').onclick = addGoal;
+  $('addText').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addGoal(); } });
+
+  wirePills($('weeklyQs'), weeklyAns, (key) => { weeklyDirty = true; delete weeklyPrefilled[key]; renderWeekly(); });
+  $('weeklySave').onclick = saveWeekly;
+  $('weeklyCancel').onclick = () => { weeklyWeek = null; weeklyDirty = false; renderWeekly(); };
+
+  $('goalLists').addEventListener('click', (e) => {
+    const tog = e.target.closest('[data-toggle]');
+    if (tog) { const id = tog.dataset.toggle; openGoal = (openGoal === id || openGoal === id + ':confirm') ? null : id; return renderGoals(); }
+    if (e.target.id === 'doneToggle') { showDone = !showDone; return renderGoals(); }
+    const b = e.target.closest('[data-act]');
+    if (b) goalAction(b.dataset.id, b.dataset.act, b.dataset.arg);
+  });
+  $('capList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-move]'); if (!b || !pendingCap) return;
+    const g = data.goals[b.dataset.move]; if (!g) return;
+    g.list = 'future'; putGoal(b.dataset.move, g);
+    const fn = pendingCap.fn;
+    closeCap();
+    fn();
+    renderAll(); syncNow();
+  });
+  $('capCancel').onclick = closeCap;
+
+  $('range').value = lsGet(K.range) || '7';
+  $('range').addEventListener('change', () => { lsSet(K.range, $('range').value); renderTrends(); });
+
+  $('exportBtn').onclick = exportJson;
+  $('importBtn').onclick = () => $('importFile').click();
+  $('importFile').addEventListener('change', (e) => { if (e.target.files[0]) importJson(e.target.files[0]); e.target.value = ''; });
+
+  $('syncConnectBtn').onclick = () => {
+    const url = $('syncUrl').value.trim();
+    if (!/^https:\/\/script\.google\.com\/.+[?&]key=.+/.test(url)) { setSyncStatus('That link should start with https://script.google.com/ and end with ?key=…', 'err'); return; }
+    lsSet(K.url, url);
+    TABLES.forEach(t => markPending(t, Object.keys(data[t])));   // first connect: push everything here
+    renderSyncUi(); syncNow();
+  };
+  $('syncNowBtn').onclick = () => syncNow();
+  $('syncDisconnectBtn').onclick = () => { try { localStorage.removeItem(K.url); localStorage.removeItem(K.pending); } catch (e) {} renderSyncUi(); };
+
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { renderAll(); syncNow(); } });
+  window.addEventListener('resize', () => renderTrends());
+
+  renderSyncUi();
+  renderAll();
+  syncNow();
+})();
+</script>
+</body>
+</html>
