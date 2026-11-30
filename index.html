@@ -75,9 +75,12 @@
   .note.err { color: #e0a593; }
 
   /* quick add */
-  .add-row { display: grid; grid-template-columns: 1fr auto auto; gap: 0.45rem; }
-  .add-row select { width: auto; }
-  @media (max-width: 480px) { .add-row { grid-template-columns: 1fr auto; } .add-row input { grid-column: 1 / -1; } }
+  .add-row { display: grid; grid-template-columns: auto 1fr auto; gap: 0.45rem; }
+  textarea { background: var(--surface-2); border: 1px solid var(--line); border-radius: 7px; padding: 0.55rem 0.65rem; color: var(--ink);
+    font-family: var(--sans); font-size: 16px; width: 100%; resize: vertical; line-height: 1.4; }
+  textarea:focus { outline: none; border-color: var(--gold-dim); }
+  .g-row { display: flex; align-items: center; gap: 0.6rem; }
+  .g-check { width: 22px; height: 22px; accent-color: var(--teal); margin: 0; flex-shrink: 0; cursor: pointer; }
 
   /* goals */
   .g-list { margin-bottom: 1.1rem; }
@@ -161,20 +164,23 @@
       </div>
     </div>
     <div id="dailyQs"></div>
+    <div class="field" style="margin:0.9rem 0 0;"><label for="d-notes">Notes</label>
+      <textarea id="d-notes" rows="3" placeholder="Anything worth remembering about today…"></textarea></div>
     <div class="form-actions">
       <button class="primary" id="dailySave">Save check-in</button>
       <span class="save-hint" id="dailyHint">saved ✓</span>
     </div>
 
-    <div class="section-label">Add to a goal list</div>
+    <div class="section-label">Add goals</div>
+    <textarea id="addText" rows="3" placeholder="One goal per line…" style="margin-bottom:0.45rem;"></textarea>
     <div class="add-row">
-      <input type="text" id="addText" placeholder="New goal…" autocomplete="off" maxlength="200">
+      <span class="note" style="align-self:center;">Add to</span>
       <select id="addList" aria-label="Which list">
         <option value="elective">Elective</option>
         <option value="mandated">Mandated</option>
         <option value="future">Future</option>
       </select>
-      <button class="ghost" id="addBtn">Add</button>
+      <button class="ghost" id="addBtn">Add goals</button>
     </div>
     <div class="note" id="addNote" style="margin-top:0.4rem;"></div>
   </section>
@@ -267,6 +273,7 @@
     { key: 'pressureHostel', label: 'Feel pressure over the state of the hostel?', short: 'No hostel pressure', good: 0 },
     { key: 'batchReplied',   label: 'Batch reply non-emergent messages?', short: 'Batched replies', good: 1 },
     { key: 'wokeToAlarm',    label: 'Wake up to an alarm?', short: 'Woke without alarm', good: 0 },
+    { key: 'reviewedGoals',  label: 'Reviewed goals today?', short: 'Reviewed goals', good: 1 },
   ];
   const WEEKLY = [
     { key: 'sabbatical',        label: 'Next sabbatical on the calendar?', col: 'Sabb' },
@@ -356,6 +363,7 @@
     Object.keys(dailyAns).forEach(k => delete dailyAns[k]);
     DAILY.forEach(q => { if (isNum(rec[q.key])) dailyAns[q.key] = Number(rec[q.key]); });
     paintPills($('dailyQs'), dailyAns);
+    $('d-notes').value = rec.notes || '';
     const inp = $('d-daysOff');
     if (isNum(rec.daysOff)) { inp.value = rec.daysOff; $('carryNote').textContent = ''; }
     else {
@@ -387,6 +395,8 @@
     const rec = Object.assign({}, data.daily[date] || {});   // keeps any retired fields
     DAILY.forEach(q => { if (dailyAns[q.key] === 0 || dailyAns[q.key] === 1) rec[q.key] = dailyAns[q.key]; else delete rec[q.key]; });
     const raw = $('d-daysOff').value;
+    const notes = $('d-notes').value.trim();
+    if (notes) rec.notes = notes; else delete rec.notes;
     if (raw !== '' && !isNaN(raw)) rec.daysOff = Math.max(0, Math.min(21, Math.round(Number(raw)))); else delete rec.daysOff;
     if (Object.keys(rec).length === 0) delete data.daily[date]; else data.daily[date] = rec;
     save('daily');
@@ -425,21 +435,35 @@
     $('capList').innerHTML = items.map(([id, g]) => `<div class="cap-item"><span>${esc(g.text)}</span>
       <button class="ghost" data-move="${id}">Move to Future</button></div>`).join('');
   }
-  function closeCap() { $('capModal').hidden = true; pendingCap = null; }
+  function closeCap() { $('capModal').hidden = true; pendingCap = null; renderGoals(); }
 
+  // one goal per line; Elective cap is checked line by line
   function addGoal() {
-    const text = $('addText').value.trim().replace(/\s+/g, ' ');
+    const lines = $('addText').value.split('\n').map(t => t.trim().replace(/\s+/g, ' ')).filter(Boolean).map(t => t.slice(0, 200));
     const list = $('addList').value;
-    if (!text) { $('addNote').textContent = 'Type a goal first.'; $('addNote').className = 'note err'; return; }
-    needsElectiveRoom(list, null, `Adding: “${text}”`, () => {
-      const t = nowIso();
-      putGoal(newId(), { text, list, status: 'open', created: t });
-      $('addText').value = '';
-      $('addNote').textContent = `Added to ${LISTS.find(l => l.id === list).label}.`;
+    const label = LISTS.find(l => l.id === list).label;
+    if (!lines.length) { $('addNote').textContent = 'Type a goal first, one per line.'; $('addNote').className = 'note err'; return; }
+    let added = 0;
+    const finish = () => {
+      $('addText').value = lines.join('\n');   // anything not added stays in the box
+      $('addNote').textContent = added ? `Added ${added} to ${label}.` + (lines.length ? ` ${lines.length} not added.` : '') : '';
       $('addNote').className = 'note';
       renderAll();
       syncNow();
-    });
+    };
+    const next = () => {
+      if (!lines.length) return finish();
+      const text = lines[0];
+      let ran = false;
+      needsElectiveRoom(list, null, `Adding: “${text}”`, () => {
+        ran = true;
+        putGoal(newId(), { text, list, status: 'open', created: nowIso() });
+        lines.shift(); added++;
+        next();
+      });
+      if (!ran) finish();   // waiting on the cap modal; its callback resumes the rest
+    };
+    next();
   }
 
   function goalAction(id, act, arg) {
@@ -450,6 +474,9 @@
       putGoal(id, g);
     } else if (act === 'done') {
       g.status = 'done'; g.completedAt = t; putGoal(id, g); openGoal = null;
+    } else if (act === 'check') {
+      if (g.status !== 'done') { g.status = 'done'; g.completedAt = t; putGoal(id, g); openGoal = null; }
+      else return goalAction(id, 'reopen');
     } else if (act === 'reopen') {
       return needsElectiveRoom(g.list, id, `Reopening: “${g.text}”`, () => {
         g.status = 'open'; delete g.completedAt; putGoal(id, g); renderAll(); syncNow();
@@ -478,21 +505,24 @@
         ? `<div class="g-actions"><button class="ghost" data-act="reopen" data-id="${id}">Reopen</button>${del}</div>`
         : `<div class="g-actions">
             <button class="ghost" data-act="sched" data-id="${id}">${g.status === 'scheduled' ? 'Unschedule' : 'Scheduled'}</button>
-            <button class="ghost" data-act="done" data-id="${id}">Done</button>${moves}${del}</div>`;
+            ${moves}${del}</div>`;
     }
     const meta = g.status === 'done' && g.completedAt ? `<span class="g-meta">${fmt(isoOf(new Date(g.completedAt)))} · ${LISTS.find(l => l.id === g.list)?.label || ''}</span>` : chip;
     return `<div class="g-item${g.status === 'done' ? ' done' : ''}">
-      <button class="g-main" data-toggle="${id}" aria-expanded="${isOpen}"><span>${esc(g.text)}</span>${meta}</button>${actions}</div>`;
+      <div class="g-row"><input type="checkbox" class="g-check" data-act="check" data-id="${id}" ${g.status === 'done' ? 'checked' : ''} aria-label="Mark complete">
+      <button class="g-main" data-toggle="${id}" aria-expanded="${isOpen}"><span>${esc(g.text)}</span>${meta}</button></div>${actions}</div>`;
   }
 
+  const doneToday = (g) => g.status === 'done' && g.completedAt && isoOf(new Date(g.completedAt)) === todayStr();
   function renderGoals() {
     let html = LISTS.map(l => {
       const items = activeIn(l.id).sort(byCreated);
+      const finished = Object.entries(data.goals).filter(([, g]) => g.list === l.id && doneToday(g)).sort(byCreated);
       const cnt = l.id === 'elective' ? `<span class="cnt${items.length >= ELECTIVE_CAP ? ' full' : ''}">${items.length}/${ELECTIVE_CAP}</span>` : `<span class="cnt">${items.length}</span>`;
       return `<div class="g-list"><div class="g-head"><span>${l.label}</span>${cnt}</div>
-        ${items.length ? items.map(([id, g]) => goalRow(id, g)).join('') : '<div class="g-empty">Nothing here yet.</div>'}</div>`;
+        ${items.length + finished.length ? items.concat(finished).map(([id, g]) => goalRow(id, g)).join('') : '<div class="g-empty">Nothing here yet.</div>'}</div>`;
     }).join('');
-    const done = Object.entries(data.goals).filter(([, g]) => g.status === 'done')
+    const done = Object.entries(data.goals).filter(([, g]) => g.status === 'done' && !doneToday(g))
       .sort((a, b) => String(b[1].completedAt).localeCompare(String(a[1].completedAt)));
     if (done.length) {
       html += `<button class="g-done-toggle" id="doneToggle">${showDone ? '▲' : '▼'} Completed (${done.length})</button>`;
@@ -751,7 +781,7 @@
   $('dailySave').onclick = saveDaily;
 
   $('addBtn').onclick = addGoal;
-  $('addText').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addGoal(); } });
+  $('d-notes').addEventListener('input', () => { dailyDirty = true; });
 
   wirePills($('weeklyQs'), weeklyAns, (key) => { weeklyDirty = true; delete weeklyPrefilled[key]; renderWeekly(); });
   $('weeklySave').onclick = saveWeekly;
