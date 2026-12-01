@@ -239,6 +239,7 @@
       <input type="url" id="syncUrl" placeholder="Paste sync link from Apps Script" autocomplete="off" spellcheck="false">
       <button class="ghost" id="syncConnectBtn">Connect</button>
     </div>
+    <div class="note" id="syncTarget" style="margin:-0.2rem 0 0.5rem;font-family:var(--mono);font-size:0.68rem;"></div>
     <div class="sync-row" id="syncActions" hidden>
       <button class="ghost" id="syncNowBtn">Sync now</button>
       <button class="ghost" id="syncDisconnectBtn">Disconnect</button>
@@ -654,6 +655,8 @@
   function renderSyncUi(msg, cls) {
     const on = !!syncUrl();
     $('syncSetup').hidden = on; $('syncActions').hidden = !on;
+    const m = syncUrl().match(/\/s\/([A-Za-z0-9_-]+)\//);
+    $('syncTarget').textContent = on && m ? `Connected to deployment ${m[1].slice(0, 13)}…${m[1].slice(-6)}` : '';
     if (msg) setSyncStatus(msg, cls); else if (!on) setSyncStatus('Google Sheet sync: not connected');
   }
 
