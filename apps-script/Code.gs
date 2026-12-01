@@ -3,7 +3,10 @@
 // (Execute as: Me, Who has access: Anyone). The app's sync link is <Web app URL>?key=<SYNC_KEY>.
 //
 // Secrets live in Project Settings > Script Properties, never in this file (the repo is public):
-//   SYNC_KEY   a private key you make up (long and random); the sync link carries it as ?key=
+//   SYNC_KEY       a private key you make up (long and random); the sync link carries it as ?key=
+//   AGENDA_DOC_ID  optional: ID of the meeting agenda Google Doc (the long string in its URL after /d/).
+//                  When set, the app shows its goals table and can mark the owner's goals complete in it.
+//   AGENDA_OWNER   optional: whose rows the app can tick off (default Scott)
 //
 // Tabs (created automatically on first sync):
 //   Daily   one row per day          (key: date, yyyy-mm-dd)
@@ -40,6 +43,10 @@ function handle_(e, body) {
       if (rows && typeof rows === 'object') applyRows_(sh, t, rows);
       res[name] = readAll_(sh, t);
     });
+    if (PROPS.getProperty('AGENDA_DOC_ID')) {
+      try { res.agenda = agenda_(body && body.agenda); }
+      catch (err) { res.agendaError = String(err && err.message || err); }
+    }
     return out_(res);
   } finally {
     lock.releaseLock();
@@ -105,6 +112,63 @@ function applyRows_(sh, t, rows) {
   });
   toDelete.sort((a, b) => b - a).forEach(r => sh.deleteRow(r));
   if (t.sort && sh.getLastRow() > 2) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).sort(1);
+}
+
+// ---------- Meeting agenda doc: the table with Owner / Goal / ... / Completed columns ----------
+// ticks: { rowKey: 1 | 0 } from the app. Only rows owned by AGENDA_OWNER are ever written,
+// and only their "Completed" cell (set to Yes / No). Everything else in the doc is read-only here.
+function agenda_(ticks) {
+  const id = PROPS.getProperty('AGENDA_DOC_ID');
+  const owner = (PROPS.getProperty('AGENDA_OWNER') || 'Scott').trim().toLowerCase();
+  const doc = DocumentApp.openById(id);
+  const table = findGoalTable_(doc.getBody());
+  if (!table) return { rows: [], docUrl: doc.getUrl(), error: 'No table with Owner and Goal columns found' };
+  const head = rowTexts_(table.getRow(0)).map(h => h.toLowerCase());
+  const col = (name) => head.findIndex(h => h === name || h.indexOf(name) === 0);
+  const C = { owner: col('owner'), goal: col('goal'), details: col('details'), due: col('complete date'), done: col('completed') };
+  const rows = [], written = [];
+  for (let r = 1; r < table.getNumRows(); r++) {
+    const tr = table.getRow(r);
+    const t = rowTexts_(tr);
+    const get = (k) => (C[k] >= 0 && C[k] < t.length ? t[C[k]] : '');
+    const ownerTxt = get('owner'), goal = get('goal');
+    if (!goal) continue;
+    const key = rowKey_(ownerTxt, goal);
+    let done = /^y(es)?$/i.test(get('done'));
+    if (ticks && Object.prototype.hasOwnProperty.call(ticks, key) && ownerTxt.toLowerCase() === owner && C.done >= 0 && C.done < tr.getNumCells()) {
+      const want = Number(ticks[key]) === 1;
+      if (want !== done) {
+        const cell = tr.getCell(C.done);
+        cell.setText(want ? 'Yes' : 'No');
+        cell.editAsText().setBold(true);
+        done = want;
+      }
+      written.push(key);
+    }
+    rows.push({ key, owner: ownerTxt, goal, details: get('details'), due: get('due'), done });
+  }
+  return { rows, written, docUrl: doc.getUrl() };
+}
+
+function findGoalTable_(body) {
+  const tables = body.getTables();
+  for (let i = 0; i < tables.length; i++) {
+    const h = rowTexts_(tables[i].getRow(0)).map(x => x.toLowerCase());
+    if (h.indexOf('owner') >= 0 && h.some(x => x.indexOf('goal') === 0)) return tables[i];
+  }
+  return null;
+}
+
+function rowTexts_(row) {
+  const out = [];
+  for (let c = 0; c < row.getNumCells(); c++) out.push(row.getCell(c).getText().replace(/\s+/g, ' ').trim());
+  return out;
+}
+
+// Stable id for a row: owner + goal text (editing a goal's wording makes it a new row in the app)
+function rowKey_(owner, goal) {
+  const raw = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, owner.toLowerCase() + '|' + goal.toLowerCase(), Utilities.Charset.UTF_8);
+  return 'a' + raw.slice(0, 8).map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
 }
 
 // Strings get a leading apostrophe so Sheets stores them as typed (no auto dates/formulas).

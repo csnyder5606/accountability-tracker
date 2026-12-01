@@ -100,6 +100,22 @@
   .g-item.done .g-main span:first-child { color: var(--ink-dim); text-decoration: line-through; text-decoration-color: var(--ink-faint); }
   .g-meta { font-family: var(--mono); font-size: 0.64rem; color: var(--ink-faint); }
 
+  /* meeting goals (agenda doc table) */
+  .collapse-head { width: 100%; background: none; border: none; padding: 0; margin: 0; cursor: pointer; display: flex; align-items: center;
+    justify-content: space-between; color: inherit; text-align: left; }
+  .collapse-head h2 { margin: 0; flex: 1; }
+  .chev { color: var(--ink-faint); font-size: 0.8rem; transition: transform 0.2s; margin-left: 0.6rem; }
+  .collapse-head[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  #agendaBody { margin-top: 1rem; }
+  .ag-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  .ag-table th { font-family: var(--mono); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-faint); text-align: left; padding: 0 0.3rem 0.4rem; border-bottom: 1px solid var(--line); }
+  .ag-table td { padding: 0.5rem 0.3rem; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink); }
+  .ag-table td.own { font-family: var(--mono); font-size: 0.7rem; color: var(--gold); white-space: nowrap; }
+  .ag-table td.due { font-family: var(--mono); font-size: 0.7rem; color: var(--ink-dim); white-space: nowrap; }
+  .ag-table td.ok { color: var(--teal); font-weight: 700; text-align: center; } .ag-table td.no { color: var(--ink-faint); text-align: center; }
+  .ag-table .det { display: block; color: var(--ink-faint); font-size: 0.74rem; margin-top: 0.15rem; line-height: 1.4; }
+  .ag-table tr.done td:nth-child(2) > span:first-child { text-decoration: line-through; color: var(--ink-dim); }
+  .chip.agenda { background: rgba(201,151,63,0.12); color: #e6c98f; border: 1px solid var(--gold-dim); }
   /* weekly */
   .wk-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; font-size: 0.88rem; color: var(--ink-dim); }
   .wk-summary b { color: var(--teal); }
@@ -164,8 +180,6 @@
       </div>
     </div>
     <div id="dailyQs"></div>
-    <div class="field" style="margin:0.9rem 0 0;"><label for="d-notes">Notes</label>
-      <textarea id="d-notes" rows="3" placeholder="Anything worth remembering about today…"></textarea></div>
     <div class="form-actions">
       <button class="primary" id="dailySave">Save check-in</button>
       <span class="save-hint" id="dailyHint">saved ✓</span>
@@ -179,30 +193,26 @@
         <option value="elective">Elective</option>
         <option value="mandated">Mandated</option>
         <option value="future">Future</option>
+        <option value="now">Now</option>
       </select>
       <button class="ghost" id="addBtn">Add goals</button>
     </div>
     <div class="note" id="addNote" style="margin-top:0.4rem;"></div>
   </section>
 
-  <section class="card" id="weeklyCard">
-    <h2>Weekly check-in <span class="sub" id="weekLabel"></span></h2>
-    <div id="weeklySummary"></div>
-    <div id="weeklyForm" hidden>
-      <div class="due-banner" id="dueBanner" hidden></div>
-      <div id="weeklyQs"></div>
-      <div class="form-actions">
-        <button class="primary" id="weeklySave" disabled>Save weekly check-in</button>
-        <button class="ghost" id="weeklyCancel">Close</button>
-        <span class="save-hint" id="weeklyHint">saved ✓</span>
-      </div>
-      <div class="note" id="weeklyNote" style="margin-top:0.5rem;">Answer all six to save.</div>
-    </div>
-  </section>
-
   <section class="card" id="goalsCard">
     <h2>Goal lists <span class="sub">tap a goal for options</span></h2>
     <div id="goalLists"></div>
+  </section>
+
+  <section class="card" id="agendaCard" hidden>
+    <button class="collapse-head" id="agendaToggle" aria-expanded="false">
+      <h2>Meeting goals <span class="sub" id="agendaSum"></span></h2><span class="chev">▼</span>
+    </button>
+    <div id="agendaBody" hidden>
+      <table class="ag-table" id="agendaTable"></table>
+      <div class="note" id="agendaFoot" style="margin-top:0.6rem;"></div>
+    </div>
   </section>
 
   <section class="card">
@@ -214,9 +224,6 @@
       </select>
     </h2>
     <div class="tile-grid" id="tiles"></div>
-    <div class="section-label">Weekly check-ins · last 8 weeks</div>
-    <div style="overflow-x:auto;"><table class="wk-grid" id="wkGrid"></table></div>
-    <div class="legend" id="wkLegend"></div>
   </section>
 
   <section class="card">
@@ -252,18 +259,18 @@
 
 <footer>
   Check-ins save in this browser first, then sync to the Google Sheet when connected.
-  Weeks run Monday to Sunday; the weekly check-in opens on Sunday.
 </footer>
 
 <script>
 (function () {
   // Storage keys are prefixed "at_" so they never collide with other apps on csnyder5606.github.io
-  const K = { daily: 'at_daily', weekly: 'at_weekly', goals: 'at_goals', pending: 'at_pending', url: 'at_sync_url', range: 'at_range' };
+  const K = { daily: 'at_daily', weekly: 'at_weekly', goals: 'at_goals', pending: 'at_pending', url: 'at_sync_url', range: 'at_range',
+    agenda: 'at_agenda', agendaPending: 'at_agenda_pending' };
+  const AGENDA_OWNER = 'Scott';   // rows in the meeting agenda table owned by this person show up as Now goals
   const TABLES = ['daily', 'weekly', 'goals'];
 
   const DAYS_OFF_MIN = 3;      // flag below this
   const ELECTIVE_CAP = 5;      // open elective goals allowed
-  const WEEKLY_DAY = 0;        // Sunday: weekly check-in opens
 
   // good: the answer that counts as on track (1 = yes, 0 = no)
   const DAILY = [
@@ -274,19 +281,19 @@
     { key: 'batchReplied',   label: 'Batch reply non-emergent messages?', short: 'Batched replies', good: 1 },
     { key: 'wokeToAlarm',    label: 'Wake up to an alarm?', short: 'Woke without alarm', good: 0 },
     { key: 'reviewedGoals',  label: 'Reviewed goals today?', short: 'Reviewed goals', good: 1 },
-  ];
-  const WEEKLY = [
-    { key: 'sabbatical',        label: 'Next sabbatical on the calendar?', col: 'Sabb' },
-    { key: 'creativeGoal',      label: 'Next creative goal on the calendar?', col: 'Creat' },
-    { key: 'socialEvent',       label: 'Next hosted social event on the calendar?', col: 'Social' },
-    { key: 'musicSorted',       label: 'On schedule sorting your weekly music?', col: 'Music' },
-    { key: 'scheduledFromList', label: 'Scheduled something this week from your goal list?', col: 'Sched' },
-    { key: 'completedFromList', label: 'Completed something this week from your goal list?', col: 'Done' },
+    // formerly the weekly check-in: toggles that save to the sheet, no trend cards
+    { key: 'sabbatical',        label: 'Next sabbatical on the calendar?', good: 1, noTrend: true, section: 'Calendar & goal list' },
+    { key: 'creativeGoal',      label: 'Next creative goal on the calendar?', good: 1, noTrend: true },
+    { key: 'socialEvent',       label: 'Next hosted social event on the calendar?', good: 1, noTrend: true },
+    { key: 'musicSorted',       label: 'On schedule sorting your weekly music?', good: 1, noTrend: true },
+    { key: 'scheduledFromList', label: 'Scheduled something this week from your goal list?', good: 1, noTrend: true, prefill: 'scheduledAt' },
+    { key: 'completedFromList', label: 'Completed something this week from your goal list?', good: 1, noTrend: true, prefill: 'completedAt' },
   ];
   const LISTS = [
     { id: 'elective', label: 'Elective' },
     { id: 'mandated', label: 'Mandated' },
     { id: 'future',   label: 'Future' },
+    { id: 'now',      label: 'Now' },
   ];
 
   const $ = (id) => document.getElementById(id);
@@ -308,6 +315,8 @@
   // ---------- state ----------
   const data = { daily: lsJson(K.daily, {}), weekly: lsJson(K.weekly, {}), goals: lsJson(K.goals, {}) };
   function save(table) { lsSet(K[table], data[table]); }
+  // Notes field retired: drop any note left in this browser so it never syncs
+  if (Object.values(data.daily).some(r => r && 'notes' in r)) { Object.values(data.daily).forEach(r => { if (r) delete r.notes; }); save('daily'); }
   function getPending() { const p = lsJson(K.pending, {}); TABLES.forEach(t => { if (!p[t] || typeof p[t] !== 'object') p[t] = {}; }); return p; }
   function markPending(table, keys) {
     if (!syncUrl()) return;
@@ -315,7 +324,7 @@
     keys.forEach(k => { p[table][k] = now; });
     lsSet(K.pending, p);
   }
-  const pendingCount = () => { const p = getPending(); return TABLES.reduce((n, t) => n + Object.keys(p[t]).length, 0); };
+  const pendingCount = () => { const p = getPending(); return TABLES.reduce((n, t) => n + Object.keys(p[t]).length, 0) + Object.keys(lsJson(K.agendaPending, {})).length; };
   const syncUrl = () => lsGet(K.url) || '';
 
   // ---------- daily check-in ----------
@@ -347,8 +356,9 @@
   }
 
   function buildDaily() {
-    $('dailyQs').innerHTML = DAILY.map(q => `<div class="q-row"><div class="q-text">${esc(q.label)}</div>${pillsHtml('d', q.key, q.good)}</div>`).join('');
-    wirePills($('dailyQs'), dailyAns, () => { dailyDirty = true; });
+    $('dailyQs').innerHTML = DAILY.map(q => (q.section ? `<div class="section-label">${esc(q.section)}</div>` : '') +
+      `<div class="q-row"><div class="q-text">${esc(q.label)}${q.prefill ? `<span class="q-hint" id="hint-${q.key}" hidden>pre-filled from your goal list</span>` : ''}</div>${pillsHtml('d', q.key, q.good)}</div>`).join('');
+    wirePills($('dailyQs'), dailyAns, (key) => { dailyDirty = true; const h = $('hint-' + key); if (h) h.hidden = true; });
   }
 
   // most recent days-off value logged before this date
@@ -362,8 +372,14 @@
     const rec = data.daily[date] || {};
     Object.keys(dailyAns).forEach(k => delete dailyAns[k]);
     DAILY.forEach(q => { if (isNum(rec[q.key])) dailyAns[q.key] = Number(rec[q.key]); });
+    // goal-list questions: suggest Yes when a goal was scheduled/completed that week
+    const ws = weekStart(date), we = addDays(ws, 7);
+    DAILY.filter(q => q.prefill).forEach(q => {
+      const hit = !isNum(rec[q.key]) && Object.values(data.goals).some(g => g[q.prefill] && isoOf(new Date(g[q.prefill])) >= ws && isoOf(new Date(g[q.prefill])) < we);
+      if (hit) dailyAns[q.key] = 1;
+      const h = $('hint-' + q.key); if (h) h.hidden = !hit;
+    });
     paintPills($('dailyQs'), dailyAns);
-    $('d-notes').value = rec.notes || '';
     const inp = $('d-daysOff');
     if (isNum(rec.daysOff)) { inp.value = rec.daysOff; $('carryNote').textContent = ''; }
     else {
@@ -395,8 +411,7 @@
     const rec = Object.assign({}, data.daily[date] || {});   // keeps any retired fields
     DAILY.forEach(q => { if (dailyAns[q.key] === 0 || dailyAns[q.key] === 1) rec[q.key] = dailyAns[q.key]; else delete rec[q.key]; });
     const raw = $('d-daysOff').value;
-    const notes = $('d-notes').value.trim();
-    if (notes) rec.notes = notes; else delete rec.notes;
+    delete rec.notes;
     if (raw !== '' && !isNaN(raw)) rec.daysOff = Math.max(0, Math.min(21, Math.round(Number(raw)))); else delete rec.daysOff;
     if (Object.keys(rec).length === 0) delete data.daily[date]; else data.daily[date] = rec;
     save('daily');
@@ -518,9 +533,14 @@
     let html = LISTS.map(l => {
       const items = activeIn(l.id).sort(byCreated);
       const finished = Object.entries(data.goals).filter(([, g]) => g.list === l.id && doneToday(g)).sort(byCreated);
-      const cnt = l.id === 'elective' ? `<span class="cnt${items.length >= ELECTIVE_CAP ? ' full' : ''}">${items.length}/${ELECTIVE_CAP}</span>` : `<span class="cnt">${items.length}</span>`;
+      const fromDoc = l.id === 'now' ? agendaRows().filter(isMine) : [];
+      const docHtml = fromDoc.map(r => `<div class="g-item${r.done ? ' done' : ''}"><div class="g-row">
+        <input type="checkbox" class="g-check" data-act="acheck" data-key="${esc(r.key)}" ${r.done ? 'checked' : ''} aria-label="Mark complete">
+        <div class="g-main" style="cursor:default;"><span>${esc(r.goal)}</span><span class="chip agenda">${esc(r.due ? 'agenda · ' + r.due : 'agenda')}</span></div></div></div>`).join('');
+      const openDoc = fromDoc.filter(r => !r.done).length;
+      const cnt = l.id === 'elective' ? `<span class="cnt${items.length >= ELECTIVE_CAP ? ' full' : ''}">${items.length}/${ELECTIVE_CAP}</span>` : `<span class="cnt">${items.length + openDoc}</span>`;
       return `<div class="g-list"><div class="g-head"><span>${l.label}</span>${cnt}</div>
-        ${items.length + finished.length ? items.concat(finished).map(([id, g]) => goalRow(id, g)).join('') : '<div class="g-empty">Nothing here yet.</div>'}</div>`;
+        ${docHtml}${items.length + finished.length ? items.concat(finished).map(([id, g]) => goalRow(id, g)).join('') : (docHtml ? '' : '<div class="g-empty">Nothing here yet.</div>')}</div>`;
     }).join('');
     const done = Object.entries(data.goals).filter(([, g]) => g.status === 'done' && !doneToday(g))
       .sort((a, b) => String(b[1].completedAt).localeCompare(String(a[1].completedAt)));
@@ -531,85 +551,34 @@
     $('goalLists').innerHTML = html;
   }
 
-  // ---------- weekly check-in ----------
-  const weeklyAns = {};
-  let weeklyWeek = null;     // Monday of the week the form is editing, or null when closed
-  let weeklyDirty = false;
-  let weeklyPrefilled = {};
-
-  function weeklyDue() {
-    const thisWk = weekStart(todayStr()), lastWk = addDays(thisWk, -7);
-    // last week is owed only if the app was in use that week
-    const usedLastWeek = Object.keys(data.daily).some(d => d >= lastWk && d < thisWk);
-    if (!data.weekly[lastWk] && usedLastWeek) return lastWk;
-    if (new Date().getDay() === WEEKLY_DAY && !data.weekly[thisWk]) return thisWk;
-    return null;
+  // ---------- meeting goals (table in the agenda Google Doc, read and updated by the Apps Script) ----------
+  let agenda = lsJson(K.agenda, null);          // { rows: [{key, owner, goal, details, due, done}], docUrl, at }
+  let agendaOpen = false;
+  const agendaPending = () => lsJson(K.agendaPending, {});   // key -> 1/0, ticks not yet written to the doc
+  function agendaRows() {
+    const pend = agendaPending();
+    return (agenda && Array.isArray(agenda.rows) ? agenda.rows : []).map(r => Object.assign({}, r, r.key in pend ? { done: !!pend[r.key] } : {}));
   }
-
-  // goal-list activity inside a week, for pre-filling the last two questions
-  function goalActivity(ws) {
-    const end = addDays(ws, 7);
-    const inWeek = (ts) => ts && isoOf(new Date(ts)) >= ws && isoOf(new Date(ts)) < end;
-    const gs = Object.values(data.goals);
-    return { scheduledFromList: gs.some(g => inWeek(g.scheduledAt)), completedFromList: gs.some(g => inWeek(g.completedAt)) };
+  const isMine = (r) => String(r.owner).trim().toLowerCase() === AGENDA_OWNER.toLowerCase();
+  function toggleAgenda(key) {
+    const row = agendaRows().find(r => r.key === key); if (!row) return;
+    const pend = agendaPending(); pend[key] = row.done ? 0 : 1; lsSet(K.agendaPending, pend);
+    renderAll(); syncNow();
   }
-
-  function openWeekly(ws) {
-    weeklyWeek = ws; weeklyDirty = false; weeklyPrefilled = {};
-    Object.keys(weeklyAns).forEach(k => delete weeklyAns[k]);
-    const rec = data.weekly[ws];
-    if (rec) WEEKLY.forEach(q => { if (isNum(rec[q.key])) weeklyAns[q.key] = Number(rec[q.key]); });
-    else {
-      const act = goalActivity(ws);
-      ['scheduledFromList', 'completedFromList'].forEach(k => { if (act[k]) { weeklyAns[k] = 1; weeklyPrefilled[k] = true; } });
-    }
-    renderWeekly();
-  }
-
-  function renderWeekly() {
-    const thisWk = weekStart(todayStr());
-    const due = weeklyDue();
-    if (!weeklyWeek && due) { openWeekly(due); return; }
-    const form = $('weeklyForm'), sum = $('weeklySummary');
-    if (weeklyWeek) {
-      $('weekLabel').textContent = 'week of ' + weekLabel(weeklyWeek);
-      form.hidden = false; sum.hidden = true;
-      const banner = $('dueBanner');
-      if (weeklyWeek < thisWk && !data.weekly[weeklyWeek]) { banner.hidden = false; banner.textContent = `Last week's check-in (${weekLabel(weeklyWeek)}) is still open.`; }
-      else if (!data.weekly[weeklyWeek] && due === weeklyWeek) { banner.hidden = false; banner.textContent = "It's Sunday — time for this week's check-in."; }
-      else banner.hidden = true;
-      $('weeklyQs').innerHTML = WEEKLY.map(q => `<div class="q-row"><div class="q-text">${esc(q.label)}${weeklyPrefilled[q.key] ? '<span class="q-hint">pre-filled from your goal list</span>' : ''}</div>${pillsHtml('w', q.key, 1)}</div>`).join('');
-      paintPills($('weeklyQs'), weeklyAns);
-      const all = WEEKLY.every(q => weeklyAns[q.key] === 0 || weeklyAns[q.key] === 1);
-      $('weeklySave').disabled = !all;
-      $('weeklyNote').hidden = all;
-      $('weeklyCancel').hidden = !!(due && due === weeklyWeek && !data.weekly[weeklyWeek]);
-      return;
-    }
-    form.hidden = true; sum.hidden = false;
-    $('weekLabel').textContent = 'week of ' + weekLabel(thisWk);
-    const rec = data.weekly[thisWk];
-    let next = parseIso(todayStr()); while (next.getDay() !== WEEKLY_DAY) next.setDate(next.getDate() + 1);
-    if (rec) {
-      const yes = WEEKLY.filter(q => Number(rec[q.key]) === 1).length;
-      sum.innerHTML = `<div class="wk-summary"><span>This week: <b>${yes}/${WEEKLY.length}</b> yes</span><button class="ghost" id="wkEdit">Edit</button></div>`;
-    } else {
-      sum.innerHTML = `<div class="wk-summary"><span>Opens Sunday, ${fmt(isoOf(next))}.</span><button class="ghost" id="wkEdit">Answer now</button></div>`;
-    }
-    $('wkEdit').onclick = () => openWeekly(thisWk);
-  }
-
-  function saveWeekly() {
-    if (!weeklyWeek) return;
-    const rec = Object.assign({}, data.weekly[weeklyWeek] || {});
-    WEEKLY.forEach(q => { rec[q.key] = weeklyAns[q.key]; });
-    data.weekly[weeklyWeek] = rec;
-    save('weekly');
-    markPending('weekly', [weeklyWeek]);
-    weeklyWeek = null; weeklyDirty = false;
-    renderAll();
-    flash('weeklyHint');
-    syncNow();
+  function renderAgenda() {
+    const rows = agendaRows();
+    $('agendaCard').hidden = !rows.length;
+    if (!rows.length) return;
+    const owners = [...new Set(rows.map(r => r.owner))];
+    $('agendaSum').textContent = owners.map(o => { const mine = rows.filter(r => r.owner === o); return `${o} ${mine.filter(r => r.done).length}/${mine.length}`; }).join(' · ');
+    $('agendaToggle').setAttribute('aria-expanded', agendaOpen);
+    $('agendaBody').hidden = !agendaOpen;
+    $('agendaTable').innerHTML = `<tr><th>Owner</th><th>Goal</th><th>Due</th><th>Done</th></tr>` + rows.map(r =>
+      `<tr class="${r.done ? 'done' : ''}"><td class="own">${esc(r.owner)}</td><td><span>${esc(r.goal)}</span>${r.details ? `<span class="det">${esc(r.details)}</span>` : ''}</td>
+       <td class="due">${esc(r.due || '')}</td><td class="${r.done ? 'ok' : 'no'}">${r.done ? '✓' : '—'}</td></tr>`).join('');
+    const when = agenda && agenda.at ? new Date(agenda.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    $('agendaFoot').innerHTML = `From the meeting agenda doc${when ? ' · updated ' + esc(when) : ''}. ${AGENDA_OWNER}'s goals also show under Now, where you can check them off.` +
+      (agenda && agenda.docUrl ? ` <a href="${esc(agenda.docUrl)}" target="_blank" rel="noopener" style="color:var(--gold);">Open doc</a>` : '');
   }
 
   // ---------- trends ----------
@@ -646,7 +615,7 @@
     let html = `<div class="tile wide ${offCls}"><div class="t-label">Days off scheduled (next 3 weeks) · target ${DAYS_OFF_MIN}+</div>
       <div class="t-value">${latest === null ? '—' : latest} <small>latest</small></div>
       <div class="t-sub">${offNums.length ? `${okDays}/${offNums.length} logged days at ${DAYS_OFF_MIN}+` : 'no data in range'}</div><canvas id="offSpark"></canvas></div>`;
-    html += DAILY.map(q => {
+    html += DAILY.filter(q => !q.noTrend).map(q => {
       const ans = logged.map(d => data.daily[d][q.key]).filter(isNum).map(Number);
       const good = ans.filter(v => v === q.good).length;
       const pct = ans.length ? Math.round(100 * good / ans.length) : null;
@@ -659,18 +628,6 @@
     $('tiles').innerHTML = html;
     drawSpark($('offSpark'), offVals);
 
-    const thisWk = weekStart(todayStr());
-    const weeks = Array.from({ length: 8 }, (_, i) => addDays(thisWk, -7 * i));
-    let t = `<tr><th>Week</th>${WEEKLY.map(q => `<th>${q.col}</th>`).join('')}</tr>`;
-    t += weeks.map(ws => {
-      const r = data.weekly[ws];
-      return `<tr><td>${fmt(ws)}</td>${WEEKLY.map(q => {
-        const v = r ? r[q.key] : undefined;
-        return Number(v) === 1 && isNum(v) ? '<td class="y">✓</td>' : isNum(v) ? '<td class="n">✗</td>' : '<td class="u">·</td>';
-      }).join('')}</tr>`;
-    }).join('');
-    $('wkGrid').innerHTML = t;
-    $('wkLegend').textContent = WEEKLY.map(q => `${q.col}: ${q.label.replace(/\?$/, '')}`).join(' · ');
   }
 
   function renderStreak() {
@@ -679,14 +636,13 @@
     let cur = todayStr();
     if (!days.has(cur)) cur = addDays(cur, -1);
     while (days.has(cur)) { streak++; cur = addDays(cur, -1); }
-    const wk = Object.keys(data.weekly).length;
     $('streakLine').innerHTML = days.size === 0 ? 'No check-ins logged yet.'
-      : `<b>${streak}</b> day streak · <b>${days.size}</b> daily · <b>${wk}</b> weekly check-ins`;
+      : `<b>${streak}</b> day streak · <b>${days.size}</b> check-ins logged`;
   }
 
   function renderAll() {
     renderStreak();
-    renderWeekly();
+    renderAgenda();
     renderGoals();
     renderTrends();
     if (!dailyDirty) loadDaily($('d-date').value || todayStr());
@@ -711,13 +667,24 @@
         const tables = {};
         TABLES.forEach(t => { tables[t] = {}; Object.keys(sent[t]).forEach(k => { tables[t][k] = data[t][k] || null; }); }); // null = deleted
         // text/plain body keeps this a "simple" request (no CORS preflight, which Apps Script can't answer)
-        const res = await fetch(syncUrl(), { method: 'POST', body: JSON.stringify({ tables }) });
+        const agendaSent = agendaPending();
+        const res = await fetch(syncUrl(), { method: 'POST', body: JSON.stringify({ tables, agenda: agendaSent }) });
         const reply = await res.json();
         if (!reply || reply.ok !== true || TABLES.some(t => typeof reply[t] !== 'object' || reply[t] === null)) throw new Error((reply && reply.error) || 'Unexpected reply');
 
         const now = getPending();
         TABLES.forEach(t => Object.keys(sent[t]).forEach(k => { if (now[t][k] === sent[t][k]) delete now[t][k]; }));
         lsSet(K.pending, now);
+
+        // agenda doc: only scripts with the agenda add-on reply with it; older scripts leave the ticks queued
+        if (reply.agenda && Array.isArray(reply.agenda.rows)) {
+          agenda = Object.assign({}, reply.agenda, { at: new Date().toISOString() });
+          lsSet(K.agenda, agenda);
+          const ap = agendaPending();
+          const written = new Set(reply.agenda.written || []);
+          Object.keys(agendaSent).forEach(k => { if (ap[k] === agendaSent[k] && (written.has(k) || !reply.agenda.rows.some(r => r.key === k))) delete ap[k]; });
+          lsSet(K.agendaPending, ap);
+        }
 
         TABLES.forEach(t => {
           const remote = reply[t];
@@ -781,17 +748,14 @@
   $('dailySave').onclick = saveDaily;
 
   $('addBtn').onclick = addGoal;
-  $('d-notes').addEventListener('input', () => { dailyDirty = true; });
 
-  wirePills($('weeklyQs'), weeklyAns, (key) => { weeklyDirty = true; delete weeklyPrefilled[key]; renderWeekly(); });
-  $('weeklySave').onclick = saveWeekly;
-  $('weeklyCancel').onclick = () => { weeklyWeek = null; weeklyDirty = false; renderWeekly(); };
 
   $('goalLists').addEventListener('click', (e) => {
     const tog = e.target.closest('[data-toggle]');
     if (tog) { const id = tog.dataset.toggle; openGoal = (openGoal === id || openGoal === id + ':confirm') ? null : id; return renderGoals(); }
     if (e.target.id === 'doneToggle') { showDone = !showDone; return renderGoals(); }
     const b = e.target.closest('[data-act]');
+    if (b && b.dataset.act === 'acheck') return toggleAgenda(b.dataset.key);
     if (b) goalAction(b.dataset.id, b.dataset.act, b.dataset.arg);
   });
   $('capList').addEventListener('click', (e) => {
@@ -805,6 +769,7 @@
   });
   $('capCancel').onclick = closeCap;
 
+  $('agendaToggle').onclick = () => { agendaOpen = !agendaOpen; renderAgenda(); };
   $('range').value = lsGet(K.range) || '7';
   $('range').addEventListener('change', () => { lsSet(K.range, $('range').value); renderTrends(); });
 
