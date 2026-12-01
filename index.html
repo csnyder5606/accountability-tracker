@@ -554,7 +554,7 @@
 
   // ---------- meeting goals (table in the agenda Google Doc, read and updated by the Apps Script) ----------
   let agenda = lsJson(K.agenda, null);          // { rows: [{key, owner, goal, details, due, done}], docUrl, at }
-  let agendaOpen = false;
+  let agendaOpen = true;   // Meeting goals card starts expanded
   const agendaPending = () => lsJson(K.agendaPending, {});   // key -> 1/0, ticks not yet written to the doc
   function agendaRows() {
     const pend = agendaPending();
