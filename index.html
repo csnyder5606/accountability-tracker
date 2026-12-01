@@ -110,12 +110,14 @@
   .ag-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
   .ag-table th { font-family: var(--mono); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-faint); text-align: left; padding: 0 0.3rem 0.4rem; border-bottom: 1px solid var(--line); }
   .ag-table td { padding: 0.5rem 0.3rem; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink); }
-  .ag-table tr.grp td { border-top: 8px solid var(--bg); padding-top: 0.7rem; }
+  .ag-table tr.ghead td { font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold);
+    padding: 1rem 0.3rem 0.35rem; }
+  .ag-table tr.ghead:first-child td { padding-top: 0; }
   .ag-table td.own { font-family: var(--mono); font-size: 0.7rem; color: var(--gold); white-space: nowrap; }
   .ag-table td.due { font-family: var(--mono); font-size: 0.7rem; color: var(--ink-dim); white-space: nowrap; }
   .ag-table td.ok { color: var(--teal); font-weight: 700; text-align: center; } .ag-table td.no { color: var(--ink-faint); text-align: center; }
   .ag-table .det { display: block; color: var(--ink-faint); font-size: 0.74rem; margin-top: 0.15rem; line-height: 1.4; }
-  .ag-table tr.done td:nth-child(2) > span:first-child { text-decoration: line-through; color: var(--ink-dim); }
+  .ag-table tr.done td:first-child > span:first-child { text-decoration: line-through; color: var(--ink-dim); }
   .chip.agenda { background: rgba(201,151,63,0.12); color: #e6c98f; border: 1px solid var(--gold-dim); }
   /* weekly */
   .wk-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; font-size: 0.88rem; color: var(--ink-dim); }
@@ -576,8 +578,9 @@
     $('agendaSum').textContent = owners.map(o => { const mine = rows.filter(r => r.owner === o); return `${o} ${mine.filter(r => r.done).length}/${mine.length}`; }).join(' · ');
     $('agendaToggle').setAttribute('aria-expanded', agendaOpen);
     $('agendaBody').hidden = !agendaOpen;
-    $('agendaTable').innerHTML = `<tr><th>Owner</th><th>Goal</th><th>Due</th><th>Done</th></tr>` + rows.map((r, i) =>
-      `<tr class="${r.done ? 'done' : ''}${i > 0 && r.owner !== rows[i - 1].owner ? ' grp' : ''}"><td class="own">${esc(r.owner)}</td><td><span>${esc(r.goal)}</span>${r.details ? `<span class="det">${esc(r.details)}</span>` : ''}</td>
+    $('agendaTable').innerHTML = rows.map((r, i) =>
+      (i === 0 || r.owner !== rows[i - 1].owner ? `<tr class="ghead"><td colspan="3">${esc(r.owner)}'s goals</td></tr>` : '') +
+      `<tr class="${r.done ? 'done' : ''}"><td><span>${esc(r.goal)}</span>${r.details ? `<span class="det">${esc(r.details)}</span>` : ''}</td>
        <td class="due">${esc(r.due || '')}</td><td class="${r.done ? 'ok' : 'no'}">${r.done ? '✓' : '—'}</td></tr>`).join('');
     const when = agenda && agenda.at ? new Date(agenda.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
     $('agendaFoot').innerHTML = `From the meeting agenda doc${when ? ' · updated ' + esc(when) : ''}. ${AGENDA_OWNER}'s goals also show under Now, where you can check them off.` +
