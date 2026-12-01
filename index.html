@@ -701,7 +701,8 @@
         renderAll();
         const left = pendingCount();
         const tm = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        renderSyncUi(left ? `Synced ${tm} · ${left} change(s) still queued` : `Synced to Google Sheet at ${tm}`, 'ok');
+        if (reply.agendaError) renderSyncUi(`Synced ${tm} · agenda doc error: ${reply.agendaError}`, 'err');
+        else renderSyncUi(left ? `Synced ${tm} · ${left} change(s) still queued` : `Synced to Google Sheet at ${tm}`, 'ok');
       } catch (e) {
         console.error('Sync failed', e);
         renderSyncUi(`Sync failed — ${pendingCount()} change(s) saved here, will retry`, 'err');
