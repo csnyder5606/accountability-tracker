@@ -690,7 +690,8 @@
           lsSet(K.agenda, agenda);
           const ap = agendaPending();
           const written = new Set(reply.agenda.written || []);
-          Object.keys(agendaSent).forEach(k => { if (ap[k] === agendaSent[k] && (written.has(k) || !reply.agenda.rows.some(r => r.key === k))) delete ap[k]; });
+          // keep ticks queued while the doc can't be reached; drop them once written (or the goal left the doc)
+          if (!reply.agendaError) Object.keys(agendaSent).forEach(k => { if (ap[k] === agendaSent[k] && (written.has(k) || !reply.agenda.rows.some(r => r.key === k))) delete ap[k]; });
           lsSet(K.agendaPending, ap);
         }
 

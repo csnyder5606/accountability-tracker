@@ -4,8 +4,10 @@
 //
 // Secrets live in Project Settings > Script Properties, never in this file (the repo is public):
 //   SYNC_KEY       a private key you make up (long and random); the sync link carries it as ?key=
-//   AGENDA_DOC_ID  optional: ID of the meeting agenda Google Doc, used only for the app's "Open doc" link.
-//                  Meeting goals come from the Sheet's "Agenda" tab (Claude keeps it in step with the doc).
+//   AGENDA_DOC_ID  ID of the meeting agenda Google Doc (the long string in its URL after /d/).
+//                  The app shows that doc's goals table and Scott's ticks are written into its Completed column.
+//                  After pasting this code, run authorizeDocs once from the editor to grant Google Docs access.
+//                  If the doc can't be read, the app shows the last copy from the "Agenda" tab.
 //   AGENDA_OWNER   optional: whose rows the app can tick off (default Scott)
 //
 // Tabs (created automatically on first sync):
@@ -43,8 +45,17 @@ function handle_(e, body) {
       if (rows && typeof rows === 'object') applyRows_(sh, t, rows);
       res[name] = readAll_(sh, t);
     });
-    if (SpreadsheetApp.getActive().getSheetByName('Agenda')) {
-      try { res.agenda = agenda_(body && body.agenda); }
+    const ticks = body && body.agenda;
+    if (PROPS.getProperty('AGENDA_DOC_ID')) {
+      try {
+        res.agenda = agendaDoc_(ticks);            // live: read the doc, write Scott's ticks into it
+        try { mirrorAgenda_(res.agenda.rows); } catch (e) {}
+      } catch (err) {
+        res.agendaError = String(err && err.message || err);
+        try { res.agenda = agendaSheet_(null); } catch (e) {}   // still show the last copy; ticks stay queued in the app
+      }
+    } else if (SpreadsheetApp.getActive().getSheetByName('Agenda')) {
+      try { res.agenda = agendaSheet_(ticks); }
       catch (err) { res.agendaError = String(err && err.message || err); }
     }
     return out_(res);
@@ -114,12 +125,69 @@ function applyRows_(sh, t, rows) {
   if (t.sort && sh.getLastRow() > 2) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).sort(1);
 }
 
+// ---------- Meeting agenda doc: the table with Owner / Goal / ... / Completed columns ----------
+// ticks: { rowKey: 1 | 0 } from the app. Only rows owned by AGENDA_OWNER are ever written,
+// and only their "Completed" cell (set to Yes / No). Everything else in the doc is read-only here.
+function agendaDoc_(ticks) {
+  const id = PROPS.getProperty('AGENDA_DOC_ID');
+  const owner = (PROPS.getProperty('AGENDA_OWNER') || 'Scott').trim().toLowerCase();
+  const doc = DocumentApp.openById(id);
+  const table = findGoalTable_(doc.getBody());
+  if (!table) return { rows: [], docUrl: doc.getUrl(), error: 'No table with Owner and Goal columns found' };
+  const head = rowTexts_(table.getRow(0)).map(h => h.toLowerCase());
+  const col = (name) => head.findIndex(h => h === name || h.indexOf(name) === 0);
+  const C = { owner: col('owner'), goal: col('goal'), details: col('details'), due: col('complete date'), done: col('completed') };
+  const rows = [], written = [];
+  for (let r = 1; r < table.getNumRows(); r++) {
+    const tr = table.getRow(r);
+    const t = rowTexts_(tr);
+    const get = (k) => (C[k] >= 0 && C[k] < t.length ? t[C[k]] : '');
+    const ownerTxt = get('owner'), goal = get('goal');
+    if (!goal) continue;
+    const key = rowKey_(ownerTxt, goal);
+    let done = /^y(es)?$/i.test(get('done'));
+    if (ticks && Object.prototype.hasOwnProperty.call(ticks, key) && ownerTxt.toLowerCase() === owner && C.done >= 0 && C.done < tr.getNumCells()) {
+      const want = Number(ticks[key]) === 1;
+      if (want !== done) {
+        const cell = tr.getCell(C.done);
+        cell.setText(want ? 'Yes' : 'No');
+        cell.editAsText().setBold(true);
+        done = want;
+      }
+      written.push(key);
+    }
+    rows.push({ key, owner: ownerTxt, goal, details: get('details'), due: get('due'), done });
+  }
+  return { rows, written, docUrl: doc.getUrl() };
+}
+
+function findGoalTable_(body) {
+  const tables = body.getTables();
+  for (let i = 0; i < tables.length; i++) {
+    const h = rowTexts_(tables[i].getRow(0)).map(x => x.toLowerCase());
+    if (h.indexOf('owner') >= 0 && h.some(x => x.indexOf('goal') === 0)) return tables[i];
+  }
+  return null;
+}
+
+function rowTexts_(row) {
+  const out = [];
+  for (let c = 0; c < row.getNumCells(); c++) out.push(row.getCell(c).getText().replace(/\s+/g, ' ').trim());
+  return out;
+}
+
+// Stable id for a row: owner + goal text (editing a goal's wording makes it a new row in the app)
+function rowKey_(owner, goal) {
+  const raw = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, owner.toLowerCase() + '|' + goal.toLowerCase(), Utilities.Charset.UTF_8);
+  return 'a' + raw.slice(0, 8).map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
+}
+
 // ---------- Meeting goals: the "Agenda" tab, a copy of the goals table in the meeting agenda doc ----------
 // Claude copies the doc's table into this tab, and copies completions back to the doc, on request.
 // Columns: key | owner | goal | details | due | done.  ticks: { key: 1 | 0 } from the app.
 // Only rows owned by AGENDA_OWNER are ever changed, and only their "done" cell.
 const AGENDA_HEAD = ['key', 'owner', 'goal', 'details', 'due', 'done'];
-function agenda_(ticks) {
+function agendaSheet_(ticks) {
   const sh = SpreadsheetApp.getActive().getSheetByName('Agenda');
   const id = PROPS.getProperty('AGENDA_DOC_ID');
   const docUrl = id ? 'https://docs.google.com/document/d/' + id + '/edit' : '';
@@ -139,6 +207,21 @@ function agenda_(ticks) {
     rows.push({ key, owner: ownerTxt, goal, details: String(v[3]), due: String(v[4]), done });
   });
   return { rows, written, docUrl };
+}
+
+// Copy the doc's rows into the Agenda tab, so the Sheet keeps a record and a fallback if the doc can't be read
+function mirrorAgenda_(rows) {
+  const ss = SpreadsheetApp.getActive();
+  const sh = ss.getSheetByName('Agenda') || ss.insertSheet('Agenda');
+  sh.clearContents();
+  const vals = [AGENDA_HEAD].concat(rows.map(r => [r.key, r.owner, r.goal, r.details, r.due, r.done ? 'Yes' : '']));
+  sh.getRange(1, 1, vals.length, AGENDA_HEAD.length).setNumberFormat('@').setValues(vals);
+  sh.setFrozenRows(1);
+}
+
+// Run this once from the editor (pick it in the function menu, then Run) to grant Google Docs access
+function authorizeDocs() {
+  DocumentApp.openById(PROPS.getProperty('AGENDA_DOC_ID'));
 }
 
 // Strings get a leading apostrophe so Sheets stores them as typed (no auto dates/formulas).
